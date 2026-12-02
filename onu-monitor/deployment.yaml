@@ -1,0 +1,54 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: onu-monitor-deployment
+  namespace: onu-monitor
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate            # un solo pod escribiendo el histórico JSON / PVC ReadWriteOnce
+  selector:
+    matchLabels:
+      app: onu-monitor
+  template:
+    metadata:
+      labels:
+        app: onu-monitor
+    spec:
+      securityContext:
+        fsGroup: 33           # www-data puede escribir en el volumen
+      containers:
+      - name: php-app
+        image: icorujo/onu-monitor:1.0.0
+        envFrom:
+        - secretRef:
+            name: onu-monitor-secret
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8501
+          name: web
+        volumeMounts:
+        - name: data
+          mountPath: /var/www/html/data
+        readinessProbe:
+          httpGet:
+            path: /onu-monitor/
+            port: web
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        livenessProbe:
+          httpGet:
+            path: /onu-monitor/
+            port: web
+          initialDelaySeconds: 15
+          periodSeconds: 30
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            memory: 256Mi
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: onu-monitor-data

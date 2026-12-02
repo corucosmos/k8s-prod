@@ -1,0 +1,87 @@
+name: Deploy PROD - onu-monitor
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Tag de la imagen en Docker Hub, SIN "v" (ej: 1.0.3)'
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: deploy-onu-monitor
+  cancel-in-progress: false
+
+env:
+  TARGET_DIR: onu-monitor
+  NAMESPACE: onu-monitor
+  DEPLOYMENT: onu-monitor-deployment
+  IMAGE_NAME: icorujo/onu-monitor     # o ${{ vars.DOCKER_IMAGE_ONU_MONITOR }}
+  NEW_TAG: ${{ github.event.inputs.version }}
+
+jobs:
+  deploy:
+    runs-on: self-hosted
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Validar versión y comprobar imagen en Docker Hub
+        run: |
+          if ! [[ "$NEW_TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "❌ Versión no válida: '$NEW_TAG' (formato X.Y.Z, sin 'v')"; exit 1
+          fi
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            "https://hub.docker.com/v2/repositories/${IMAGE_NAME}/tags/${NEW_TAG}")
+          if [ "$code" != "200" ]; then
+            echo "❌ La imagen ${IMAGE_NAME}:${NEW_TAG} no existe en Docker Hub (HTTP $code)"; exit 1
+          fi
+          echo "✅ ${IMAGE_NAME}:${NEW_TAG} existe"
+
+      - name: Deploy and Verify
+        run: |
+          set -euo pipefail
+          export KUBECONFIG=$HOME/.kube/config
+
+          echo "🚀 Desplegando Onu Monitor -> Versión: $NEW_TAG"
+          sed -i "s|image: ${IMAGE_NAME}:.*|image: ${IMAGE_NAME}:${NEW_TAG}|" "$TARGET_DIR/deployment.yaml"
+          grep -q "image: ${IMAGE_NAME}:${NEW_TAG}$" "$TARGET_DIR/deployment.yaml" \
+            || { echo "❌ No se actualizó la imagen en deployment.yaml"; exit 1; }
+
+          kubectl apply -f "$TARGET_DIR/namespace.yaml"
+          kubectl apply -f "$TARGET_DIR/sealed-secret.yaml"
+          kubectl apply -f "$TARGET_DIR/pvc.yaml"
+          kubectl apply -f "$TARGET_DIR/service.yaml"
+          kubectl apply -f "$TARGET_DIR/deployment.yaml"
+          kubectl apply -f "$TARGET_DIR/ingress.yaml"
+
+          echo "⏳ Verificando rollout..."
+          if ! kubectl rollout status "deployment/$DEPLOYMENT" -n "$NAMESPACE" --timeout=180s; then
+            echo "❌ Rollout fallido. Diagnóstico:"
+            kubectl get pods -n "$NAMESPACE" -o wide || true
+            kubectl get events -n "$NAMESPACE" --sort-by=.lastTimestamp | tail -20 || true
+            kubectl logs -n "$NAMESPACE" -l app=onu-monitor --tail=50 || true
+            echo "↩️  Volviendo a la versión anterior..."
+            kubectl rollout undo "deployment/$DEPLOYMENT" -n "$NAMESPACE"
+            kubectl rollout status "deployment/$DEPLOYMENT" -n "$NAMESPACE" --timeout=180s || true
+            exit 1
+          fi
+
+          kubectl get pods -n "$NAMESPACE" -l app=onu-monitor \
+            -o jsonpath='{.items[0].spec.containers[0].image}{"\n"}'
+          echo "✅ Despliegue completado."
+
+      - name: Commit del tag desplegado
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add "$TARGET_DIR/deployment.yaml"
+          if ! git diff --cached --quiet; then
+            git commit -m "deploy Onu Monitor: version=${NEW_TAG}"
+            git pull --rebase
+            git push
+          else
+            echo "Sin cambios que comitear (el tag ya coincidía)."
+          fi

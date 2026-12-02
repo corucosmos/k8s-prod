@@ -1,0 +1,20 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: onu-monitor-ingress
+  namespace: onu-monitor
+  annotations:
+    # Esto ayuda a que Traefik reconozca la ruta sin problemas de prioridad
+    traefik.ingress.kubernetes.io/router.priority: "100"
+spec:
+  ingressClassName: traefik
+  rules:
+  - http:
+      paths:
+      - path: /onu-monitor
+        pathType: Prefix
+        backend:
+          service:
+            name: onu-monitor
+            port:
+              name: web
