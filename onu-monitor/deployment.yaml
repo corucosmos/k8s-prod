@@ -19,7 +19,7 @@ spec:
         fsGroup: 33           # www-data puede escribir en el volumen
       containers:
       - name: php-app
-        image: icorujo/onu-monitor:1.0.0
+        image: icorujo/onu-monitor:1.0.3
         envFrom:
         - secretRef:
             name: onu-monitor-secret
