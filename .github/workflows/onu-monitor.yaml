@@ -1,4 +1,4 @@
-name: Deploy PROD - onu-monitor
+name: Deploy PROD - Onu Monitor
 
 on:
   workflow_dispatch:
