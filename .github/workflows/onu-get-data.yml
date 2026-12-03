@@ -1,4 +1,4 @@
-name: Deploy Onu Get Data
+name: Deploy PROD - Onu Get Data
 
 on:
   workflow_dispatch:
