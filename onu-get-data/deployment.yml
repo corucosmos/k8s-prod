@@ -22,37 +22,14 @@ spec:
         imagePullPolicy: IfNotPresent
         securityContext:
           privileged: true
-        env:
-        - name: ROUTER_URL
-          valueFrom:
-            secretKeyRef:
-              name: onu-get-data-secret
-              key: ROUTER_URL
-        - name: ROUTER_USER
-          valueFrom:
-            secretKeyRef:
-              name: onu-get-data-secret
-              key: ROUTER_USER
-        - name: ROUTER_PASS
-          valueFrom:
-            secretKeyRef:
-              name: onu-get-data-secret
-              key: ROUTER_PASS
-        - name: URL_API
-          valueFrom:
-            secretKeyRef:
-              name: onu-get-data-secret
-              key: URL_API
-        - name: API_KEY
-          valueFrom:
-            secretKeyRef:
-              name: onu-get-data-secret
-              key: API_KEY
+        envFrom:
+          - secretRef:
+              name: onu-get-data-secret    
         volumeMounts:
-        - name: datos-onu
-          mountPath: /app/data
-        - name: dshm
-          mountPath: /dev/shm
+          - name: datos-onu
+            mountPath: /app/data
+          - name: dshm
+            mountPath: /dev/shm
       volumes:
       - name: datos-onu
         hostPath:
