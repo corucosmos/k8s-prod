@@ -30,6 +30,9 @@ spec:
         volumeMounts:
         - name: data
           mountPath: /var/www/html/data
+        - name: salud                       # JSON del script de salud (solo lectura)
+          mountPath: /var/lib/salud
+          readOnly: true
         readinessProbe:
           httpGet:
             path: /onu-monitor/
@@ -52,3 +55,7 @@ spec:
       - name: data
         persistentVolumeClaim:
           claimName: onu-monitor-data
+      - name: salud
+        hostPath:
+          path: /var/lib/salud
+          type: Directory
