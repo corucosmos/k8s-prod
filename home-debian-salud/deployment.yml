@@ -1,0 +1,66 @@
+# CronJob: la imagen hace una foto y termina, así que se lanza cada 5 minutos (como el cron).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: home-debian-salud-cronjob
+  namespace: home-debian-salud
+  labels:
+    app: home-debian-salud
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid          # nunca dos ejecuciones a la vez
+  startingDeadlineSeconds: 120       # si se pierde un turno, no lo recupera más tarde
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0                # si falla, no reintenta: espera al siguiente turno
+      activeDeadlineSeconds: 280     # corta una ejecución colgada antes del siguiente turno
+      ttlSecondsAfterFinished: 3600
+      template:
+        metadata:
+          labels:
+            app: home-debian-salud
+        spec:
+          restartPolicy: Never
+          hostPID: true          # nsenter --target 1 entra en el host, no en el contenedor
+          containers:
+          - name: home-debian-salud
+            image: icorujo/home-debian-salud:0.1.0
+            imagePullPolicy: IfNotPresent
+            # El script sale con 1 (WARN) o 2 (CRIT) aunque la foto se haya guardado bien.
+            # Se tratan como éxito para que el Job no figure como fallido (y el propio
+            # script no lo cuente como "job fallido" en la sección de Kubernetes).
+            command: ["/bin/sh", "-c"]
+            args:
+            - |
+              /usr/local/bin/python3 /opt/salud/salud_servidores.py --salida /var/lib/salud
+              rc=$?
+              [ "$rc" -le 2 ] && exit 0 || exit "$rc"
+            securityContext:
+              privileged: true
+            volumeMounts:
+            - name: datos
+              mountPath: /var/lib/salud
+            - name: hora
+              mountPath: /etc/localtime
+              readOnly: true
+            - name: config
+              mountPath: /opt/salud/servidores.json   # junto al script, que la lee de ahí
+              subPath: servidores.json
+              readOnly: true
+          volumes:
+          # Los JSON se guardan en el disco del servidor y sobreviven a cada ejecución
+          - name: datos
+            hostPath:
+              path: /var/lib/salud
+              type: DirectoryOrCreate
+          # Misma zona horaria que el servidor en las marcas de tiempo
+          - name: hora
+            hostPath:
+              path: /etc/localtime
+              type: File
+          # servidores.json del entorno (k3s-dev/configmap.yml)
+          - name: config
+            configMap:
+              name: home-debian-salud-config

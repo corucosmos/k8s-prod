@@ -1,0 +1,16 @@
+# Configuración de servidores de PRE. Se monta en el pod como /opt/salud/servidores.json
+# (junto al script, que la lee de ahí). Para cambiarla: editar y `kubectl apply`; la
+# siguiente ejecución del CronJob ya la usa, sin reconstruir la imagen.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: home-debian-salud-config
+  namespace: home-debian-salud
+  labels:
+    app: home-debian-salud
+data:
+  servidores.json: |
+    [
+      {"nombre": "HOME-Debian", "host": "localhost", "usuario": "", "puerto": 22, "entorno": "PROD",
+       "k3s": "/etc/rancher/k3s/k3s.yaml", "contenedores": true}
+    ]
