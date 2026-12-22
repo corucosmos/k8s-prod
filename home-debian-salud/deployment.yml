@@ -36,6 +36,7 @@ spec:
             - |
               /usr/local/bin/python3 /opt/salud/salud_servidores.py --salida /var/lib/salud
               rc=$?
+              chmod 0644 /var/lib/salud/*.json 2>/dev/null
               [ "$rc" -le 2 ] && exit 0 || exit "$rc"
             securityContext:
               privileged: true
