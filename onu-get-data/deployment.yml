@@ -16,6 +16,7 @@ spec:
         app: onu-get-data
     spec:
       hostNetwork: true
+      shareProcessNamespace: true
       containers:
       - name: onu-get-data-ns
         image: icorujo/onu-get-data:1.1.0
